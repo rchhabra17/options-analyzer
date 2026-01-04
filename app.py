@@ -1,5 +1,6 @@
 import streamlit as st
-from options_analyzer import strategies, metrics, plots, scenarios
+import plotly.graph_objects as go
+from options_analyzer import strategies, metrics, plots, scenarios, hedging
 
 
 def build_portfolio(strategy, params):
@@ -138,6 +139,23 @@ def main():
             }
         )
     st.dataframe(rows, use_container_width=True)
+
+    st.header("Delta-hedged P&L")
+    h_cols = st.columns(3)
+    realized_vol = h_cols[0].number_input("Realized vol", value=vol, step=0.01, format="%.4f", min_value=0.0)
+    n_paths = int(h_cols[1].number_input("Paths", value=1000, step=500, min_value=1))
+    steps_sim = int(h_cols[2].number_input("Hedge steps", value=60, step=10, min_value=1))
+    sim = hedging.simulate_delta_hedge(port, realized_vol, n_paths=n_paths, steps=steps_sim)
+    h_metrics = st.columns(4)
+    for col, label, key in zip(h_metrics, ["Mean", "Std", "P5", "P95"], ["mean", "std", "p5", "p95"]):
+        col.metric(label, fmt_val(sim[key], short_fmt))
+    hist_fig = go.Figure(data=go.Histogram(x=sim["pnls"], nbinsx=30, name="PnL"))
+    hist_fig.update_layout(title="Hedged PnL distribution", xaxis_title="PnL", yaxis_title="Count")
+    st.plotly_chart(hist_fig, use_container_width=True)
+    path = sim["sample_path"]
+    path_fig = go.Figure(data=go.Scatter(x=list(range(len(path))), y=path, mode="lines", name="Spot path"))
+    path_fig.update_layout(title="Sample underlying path", xaxis_title="Step", yaxis_title="Spot")
+    st.plotly_chart(path_fig, use_container_width=True)
 
 
 if __name__ == "__main__":
